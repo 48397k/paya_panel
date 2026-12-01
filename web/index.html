@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PAYA VPN PANEL</title><style>
+:root{color-scheme:dark;--bg:#090e1b;--panel:#111a2d;--line:#24324d;--muted:#93a4c2;--cyan:#59d7e8;--purple:#8e7bff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#182a4a 0,transparent 35%),var(--bg);color:#eef4ff;font:15px Inter,system-ui,Arial}
+header{padding:25px max(5vw,20px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:22px;font-weight:800;letter-spacing:1px}.logo span{color:var(--cyan)}main{max-width:1150px;margin:32px auto;padding:0 20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:15px}.card,.panel{background:linear-gradient(145deg,#17233a,#101829);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 15px 40px #0003}
+.muted{color:var(--muted)}.value{font-size:25px;font-weight:750;margin-top:8px}.panel{margin-top:20px}h2{font-size:18px;margin:0 0 17px}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}
+label{display:block;color:var(--muted);font-size:12px;margin:0 0 7px}input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0b1425;color:white}
+button{border:0;border-radius:10px;background:linear-gradient(100deg,#4ccfe1,#7b72ff);color:#07111e;font-weight:800;padding:12px 17px;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted)}
+.smallbtn{padding:7px 10px;background:#382333;color:#ffb7c5}.pill{border:1px solid #28545d;color:#81e7e9;padding:4px 8px;border-radius:99px;font-size:11px}
+#result{white-space:pre-wrap;overflow-wrap:anywhere;background:#08111e;border:1px solid var(--line);padding:12px;border-radius:10px;margin-top:14px;display:none}
+footer{text-align:center;color:#71819e;padding:30px;font-size:12px}
+@media(max-width:650px){header{align-items:flex-start;gap:8px;flex-direction:column}table{display:block;overflow:auto}}
+</style></head><body>
+<header><div class="logo">PAYA <span>VPN PANEL</span></div><div class="muted">Private server control center</div></header>
+<main>
+<section class="cards">
+<div class="card"><div class="muted">Engine</div><div class="value">sing-box</div></div>
+<div class="card"><div class="muted">Configured users</div><div class="value" id="count">—</div></div>
+<div class="card"><div class="muted">Engine status</div><div class="value" id="status">Checking…</div></div>
+</section>
+<section class="panel"><h2>Create a connection</h2>
+<form id="add">
+<div><label>Display name</label><input name="name" placeholder="my-device" maxlength="48" required></div>
+<div><label>Protocol</label><select name="protocol"><option value="vless">VLESS + TLS</option><option value="vmess">VMess + TLS</option><option value="trojan">Trojan + TLS</option><option value="shadowsocks">Shadowsocks</option><option value="hysteria2">Hysteria2 + TLS</option><option value="tuic">TUIC + TLS</option><option value="anytls">AnyTLS + TLS</option><option value="socks">SOCKS5</option><option value="http">HTTP Proxy</option></select></div>
+<div><label>Public port (1024–65535)</label><input name="port" type="number" min="1024" max="65535" placeholder="e.g. 24443" required></div>
+<button type="submit">Create user</button></form><pre id="result"></pre></section>
+<section class="panel"><h2>Users & connections</h2><table><thead><tr><th>Name</th><th>Protocol</th><th>Port</th><th>Status</th><th>Action</th></tr></thead><tbody id="users"></tbody></table></section>
+</main><footer>PAYA VPN PANEL · Use only on servers you own or administer</footer>
+<script>
+const api=p=>fetch(location.pathname.replace(/\/$/,'')+'/api/'+p,{headers:{'Content-Type':'application/json'}});
+async function refresh(){try{let [u,s]=await Promise.all([api('users'),api('status')]);if(!u.ok||!s.ok)throw Error('API error');let users=await u.json(),st=await s.json();document.querySelector('#count').textContent=users.length;document.querySelector('#status').textContent=st.singbox?'Online':'Offline';document.querySelector('#users').innerHTML=users.map(x=>`<tr><td>${esc(x.name)}</td><td><span class="pill">${esc(x.protocol)}</span></td><td>${x.port}</td><td>${x.enabled?'Active':'Disabled'}</td><td><button class="smallbtn" onclick="removeUser('${x.id}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No users yet</td></tr>'}catch(e){document.querySelector('#status').textContent='Unavailable'}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.querySelector('#add').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);let r=await api('users');let res=await fetch(location.pathname.replace(/\/$/,'')+'/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:f.get('name'),protocol:f.get('protocol'),port:Number(f.get('port'))})});let out=document.querySelector('#result');out.style.display='block';let data=await res.json().catch(()=>({error:'Request failed'}));out.textContent=res.ok?`Created successfully\nProtocol: ${data.user.protocol}\nServer: ${data.server}\nPort: ${data.user.port}\nSecret: ${data.secret}\n\nSave this secret now. The panel does not display it again.`:(data.error||'Creation failed');if(res.ok)e.target.reset();refresh()});
+async function removeUser(id){if(!confirm('Delete this connection?'))return;let res=await fetch(location.pathname.replace(/\/$/,'')+'/api/users?id='+encodeURIComponent(id),{method:'DELETE'});if(!res.ok)alert(await res.text());refresh()}
+refresh();setInterval(refresh,15000);
+</script></body></html>
